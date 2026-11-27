@@ -14,7 +14,7 @@ function route(){
     $('tab-' + k).toggleAttribute('aria-current', k === v);
     if (k === v) $('tab-' + k).setAttribute('aria-current', 'page');
   }
-  if (v === 'make'){ stopLive(); render() }
+  if (v === 'make'){ stopLive(); render() } else maybeAutoStart();
 }
 addEventListener('hashchange', route);
 
@@ -50,6 +50,7 @@ function clearScan(){
   $('result').innerHTML = resultStart;
   $('clearBtn').hidden = true;
   drawHistory();
+  maybeAutoStart();
 }
 async function scanFile(file){
   if (!file || !file.type.startsWith('image/')){toast('請選擇圖片檔'); return}
@@ -142,12 +143,13 @@ let stream = null, liveTimer = 0, detector = null, liveBusy = false;
 const lc = document.createElement('canvas'), lx = lc.getContext('2d', {willReadFrequently:true});
 const canLive = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
 if (!canLive){ $('liveBtn').hidden = true; $('camLabel').hidden = false }
-async function startLive(){
-  if (stream){ stopLive(); return }
+async function startLive(auto){
+  if (stream){ if (auto !== true) stopLive(); return }
   try{
     stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}, width:{ideal:1280}, height:{ideal:720}}, audio:false});
   }catch(e){
     stream = null;
+    if (auto === true) return;
     toast(e && e.name === 'NotAllowedError' ? '相機權限被拒絕，改用拍照方式；也可以到瀏覽器設定允許使用相機' : '無法開啟即時相機，改用拍照方式');
     $('camInput').value = ''; $('camInput').click();
     return;
@@ -211,8 +213,15 @@ function stopLive(keepView){
   $('liveBtn').textContent = '相機掃描';
   if (!keepView) $('dropInner').innerHTML = dropStart;
 }
-$('liveBtn').onclick = startLive;
-document.addEventListener('visibilitychange', () => { if (document.hidden) stopLive() });
+$('liveBtn').onclick = () => startLive(false);
+$('autoCam').checked = store.get('autoCam', true);
+$('autoCam').onchange = () => {store.set('autoCam', $('autoCam').checked); if ($('autoCam').checked) maybeAutoStart(); else stopLive()};
+function maybeAutoStart(){
+  if (!canLive || stream || document.hidden || location.hash === '#make' || !$('autoCam').checked) return;
+  if ($('dropInner').innerHTML !== dropStart) return; // 正在看結果時不打擾
+  startLive(true);
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) stopLive(); else maybeAutoStart() });
 const drop = $('drop');
 drop.addEventListener('dragover', e => {e.preventDefault(); drop.classList.add('over')});
 drop.addEventListener('dragleave', () => drop.classList.remove('over'));

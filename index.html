@@ -66,6 +66,8 @@ button:disabled{opacity:.4;cursor:default}
 .drop{position:relative;border:2px dashed var(--line);border-radius:16px;min-height:300px;display:grid;place-items:center;text-align:center;padding:24px;background:var(--bg);transition:border-color .15s}
 .drop.over{border-color:var(--red)}
 .drop img{max-width:100%;max-height:360px;border-radius:10px;display:block}
+.toggle{display:flex;align-items:center;gap:10px;min-height:44px;margin-top:8px;font-weight:500;cursor:pointer}
+.toggle input{width:20px;height:20px;accent-color:var(--ink);margin:0}
 .livebar{display:flex;justify-content:center;gap:10px;margin-top:10px;flex-wrap:wrap}
 .drop video{width:100%;max-height:380px;border-radius:10px;object-fit:cover;background:#000;display:block}
 #dropInner{width:100%}#dropInner img{margin:0 auto}
@@ -121,7 +123,8 @@ button.small{min-height:36px;padding:0 12px;font-size:14px}
         <label class="btn ghost">選擇圖片<input type="file" accept="image/*" id="fileInput"></label>
         <button class="ghost" id="clearBtn" hidden>清除，重新掃描</button>
       </div>
-      <p class="hint">按「相機掃描」開啟相機：對準 QR Code 會自動辨識；掃不到時也可以按「拍照辨識」拍一張來解析。相機畫面和圖片都只在你的手機裡處理，不會上傳。</p>
+      <label class="toggle"><input type="checkbox" id="autoCam" checked> 打開 App 就自動啟動相機</label>
+      <p class="hint">相機開著時，對準 QR Code 就會自動辨識；掃不到也可以按「拍照辨識」。掃完按「清除，重新掃描」會再開相機。相機畫面和圖片都只在你的手機裡處理，不會上傳。</p>
     </div>
     <div class="panel result" id="result" aria-live="polite">
       <h2>掃描結果</h2>
