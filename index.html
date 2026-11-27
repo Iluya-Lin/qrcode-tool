@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>QR Code 工具</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Noto+Serif+TC:wght@900&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 安靜俐落的小工具，像在白紙上蓋一枚章
+IDEA: 中文印章 — QR Code 正中央的繁體字可以蓋成朱紅方印
+PICTURE: 即時產生的 QR Code 本身，大而清楚；掃描頁是可放圖的取景框
+COLOUR and TYPE: 紙白、墨黑、朱紅；Noto Sans TC，印章用 Noto Serif TC
+LAYOUT: 頂部切換「掃描／產生」；寬螢幕左側設定右側成品，窄螢幕成品在上 */
+:root{color-scheme:light dark;--bg:light-dark(#f7f5f0,#141312);--card:light-dark(#fff,#1f1d1b);--ink:light-dark(#1b1a19,#f1eee9);--mute:light-dark(#6b665f,#a8a197);--line:light-dark(#e2ddd3,#36332f);--red:#c8361f;--redink:light-dark(#b02d18,#ff8a72);--ok:light-dark(#2c7a3b,#86d692);--warn:light-dark(#9a5a00,#f3b55a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,4vw,48px) max(5vw,16px);max-width:1240px;margin:0 auto}
+header{display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between;margin-bottom:24px}
+h1{font-size:clamp(28px,4vw,40px);line-height:1.05;margin:0;font-weight:900;text-wrap:balance;display:flex;align-items:center;gap:12px}
+[hidden]{display:none!important}
+.seal{display:inline-grid;place-items:center;width:2em;height:2em;background:var(--red);color:#fff;border-radius:6px;font:900 .55em/1 "Noto Serif TC",serif;box-shadow:inset 0 0 0 2px var(--red),inset 0 0 0 4px #fff}
+.tabs{display:flex;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:4px}
+.tabs a{min-height:44px;display:flex;align-items:center;padding:0 20px;border-radius:999px;color:var(--mute);text-decoration:none;font-weight:700}
+.tabs a[aria-current=page]{background:var(--ink);color:var(--bg)}
+.tabs a:focus-visible,button:focus-visible,.btn:focus-within,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.view{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:clamp(16px,3vw,40px);align-items:start}
+.view[hidden]{display:none}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:clamp(16px,2.5vw,28px)}
+.stage{order:2}
+label.f{display:block;font-weight:700;margin:0 0 6px}
+.hint{color:var(--mute);font-size:14px;margin:6px 0 0}
+.row{margin-bottom:20px}
+textarea,input[type=text],select{width:100%;font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px 12px;min-height:44px}
+textarea{resize:vertical;min-height:88px;font-family:ui-monospace,Menlo,Consolas,"Noto Sans TC",monospace;font-size:15px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips label{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:12px;cursor:pointer;background:var(--bg)}
+.chips input{accent-color:var(--red);width:18px;height:18px;margin:0}
+.chips label:has(input:checked){border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+input[type=color]{width:100%;height:44px;border:1px solid var(--line);border-radius:12px;background:var(--bg);padding:4px;cursor:pointer}
+button,.btn{font:inherit;font-weight:700;min-height:44px;padding:0 18px;border-radius:12px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}
+button.ghost,.btn.ghost{background:transparent;color:var(--ink)}
+button:disabled{opacity:.4;cursor:default}
+.btn input{position:absolute;width:1px;height:1px;opacity:0}
+.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+.out{display:grid;place-items:center;background:#fff;border-radius:14px;padding:clamp(8px,2vw,20px);border:1px solid var(--line)}
+.out img{width:100%;max-width:440px;aspect-ratio:1;image-rendering:pixelated;display:block}
+.empty{color:#8a857d;padding:80px 16px;text-align:center}
+.status{margin:14px 0 0;font-weight:500;display:flex;gap:8px;align-items:flex-start}
+.status.ok{color:var(--ok)}.status.warn{color:var(--warn)}.status.err{color:var(--redink)}
+.drop{position:relative;border:2px dashed var(--line);border-radius:16px;min-height:300px;display:grid;place-items:center;text-align:center;padding:24px;background:var(--bg);transition:border-color .15s}
+.drop.over{border-color:var(--red)}
+.drop img{max-width:100%;max-height:360px;border-radius:10px;display:block}
+.corner{position:absolute;width:34px;height:34px;border:4px solid var(--red)}
+.c1{top:14px;left:14px;border-right:0;border-bottom:0;border-radius:8px 0 0 0}.c2{top:14px;right:14px;border-left:0;border-bottom:0;border-radius:0 8px 0 0}
+.c3{bottom:14px;left:14px;border-right:0;border-top:0;border-radius:0 0 0 8px}.c4{bottom:14px;right:14px;border-left:0;border-top:0;border-radius:0 0 8px 0}
+.result h2{font-size:22px;margin:0 0 4px;line-height:1.2}
+.kind{display:inline-block;font-size:13px;font-weight:700;padding:2px 10px;border-radius:999px;background:var(--red);color:#fff;margin-bottom:10px}
+.text{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:12px 14px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:17px}
+.text a{color:var(--redink);font-weight:700}
+.domain{margin:10px 0 0;font-size:15px}
+.domain b{font-size:18px}
+dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;margin:12px 0 0}dt{color:var(--mute)}dd{margin:0;overflow-wrap:anywhere;font-weight:700}
+.history{margin-top:24px}.history h3{font-size:16px;margin:0 0 8px}
+.history ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.history button{width:100%;justify-content:flex-start;background:var(--bg);color:var(--ink);border-color:var(--line);font-weight:400;font-size:15px;text-align:left;overflow:hidden}
+.history button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:999px;opacity:0;transition:.2s;pointer-events:none;font-weight:500}
+.toast.show{opacity:1;transform:translateX(-50%)}
+@media(max-width:820px){.view{grid-template-columns:minmax(0,1fr)}.stage{order:-1}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="band">
+  <header>
+    <h1><span class="seal" aria-hidden="true">碼</span>QR Code 工具</h1>
+    <nav class="tabs" aria-label="切換功能">
+      <a href="#scan" id="tab-scan">掃描 QR Code</a>
+      <a href="#make" id="tab-make">產生 QR Code</a>
+    </nav>
+  </header>
+
+  <!-- 掃描 -->
+  <section class="view" id="view-scan" aria-labelledby="tab-scan">
+    <div class="panel">
+      <div class="drop" id="drop">
+        <span class="corner c1"></span><span class="corner c2"></span><span class="corner c3"></span><span class="corner c4"></span>
+        <div id="dropInner">
+          <p style="font-size:20px;font-weight:700;margin:0 0 6px">拍下或選一張有 QR Code 的圖片</p>
+          <p class="hint" style="margin:0 0 18px">也可以把圖片拖曳到這裡，或直接貼上截圖（Ctrl+V／⌘V）</p>
+        </div>
+      </div>
+      <div class="actions">
+        <label class="btn">拍照掃描<input type="file" accept="image/*" capture="environment" id="camInput"></label>
+        <label class="btn ghost">選擇圖片<input type="file" accept="image/*" id="fileInput"></label>
+      </div>
+      <p class="hint">手機上按「拍照掃描」會開啟相機，拍好後自動辨識。圖片只在你的瀏覽器裡處理，不會上傳。</p>
+    </div>
+    <div class="panel result" id="result" aria-live="polite">
+      <h2>掃描結果</h2>
+      <p class="hint" style="margin-top:0">還沒有掃描任何圖片。結果會顯示在這裡，網址可以直接點開。</p>
+      <div class="history" id="history"></div>
+    </div>
+  </section>
+
+  <!-- 產生 -->
+  <section class="view" id="view-make" aria-labelledby="tab-make" hidden>
+    <div class="panel">
+      <div class="row">
+        <label class="f" for="qText">網址或文字</label>
+        <textarea id="qText" spellcheck="false">https://zh.wikipedia.org/</textarea>
+        <p class="hint">可以是網址，也可以直接輸入中文句子。</p>
+      </div>
+      <div class="row">
+        <label class="f" for="qLabel">中間的繁體中文</label>
+        <input type="text" id="qLabel" maxlength="12" value="維基百科" placeholder="例如：歡迎光臨">
+        <p class="hint">建議 2 到 6 個字，最多 12 字；超過 6 字會自動排成兩行。留空就不放文字。</p>
+      </div>
+      <div class="row">
+        <span class="f" style="display:block;font-weight:700;margin-bottom:6px">中間樣式</span>
+        <div class="chips" role="radiogroup">
+          <label><input type="radio" name="style" value="seal" checked>朱紅印章</label>
+          <label><input type="radio" name="style" value="plain">白底文字</label>
+          <label><input type="radio" name="style" value="none">不放文字</label>
+        </div>
+      </div>
+      <div class="row two">
+        <div><label class="f" for="qColor">QR Code 顏色</label><input type="color" id="qColor" value="#1b1a19"></div>
+        <div><label class="f" for="qSize">圖片大小</label>
+          <select id="qSize"><option value="600">小（約 600px）</option><option value="1000" selected>中（約 1000px）</option><option value="2000">大，適合印刷（約 2000px）</option></select></div>
+      </div>
+      <p class="hint" style="margin:0">使用最高容錯等級（H），中間蓋住一小塊仍然掃得到；每次產生都會自動試掃一次確認。</p>
+    </div>
+    <div class="panel stage">
+      <div class="out" id="out"><div class="empty">輸入網址或文字後，QR Code 會出現在這裡</div></div>
+      <p class="status" id="qStatus"></p>
+      <div class="actions">
+        <button id="dlBtn" hidden>下載 PNG</button>
+        <button id="copyImgBtn" class="ghost">複製圖片</button>
+        <button id="copyTextBtn" class="ghost">複製內容文字</button>
+      </div>
+      <p class="hint" id="saveHint">也可以在圖片上長按（手機）或按右鍵（電腦）另存圖片。</p>
+    </div>
+  </section>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store = {get(k, d){try{const v = localStorage.getItem('qrt-' + k); return v == null ? d : JSON.parse(v)}catch{return d}}, set(k, v){try{localStorage.setItem('qrt-' + k, JSON.stringify(v))}catch{}}};
+let toastTimer;
+const toast = msg => {const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2200)};
+const copyText = async s => {try{await navigator.clipboard.writeText(s); toast('已複製')}catch{toast('無法自動複製，請手動選取文字')}};
+
+/* ---------- 切換頁籤 ---------- */
+function route(){
+  const v = location.hash === '#make' ? 'make' : 'scan';
+  for (const k of ['scan', 'make']){
+    $('view-' + k).hidden = k !== v;
+    $('tab-' + k).toggleAttribute('aria-current', k === v);
+    if (k === v) $('tab-' + k).setAttribute('aria-current', 'page');
+  }
+  if (v === 'make') render();
+}
+addEventListener('hashchange', route);
+
+/* ---------- 解碼 ---------- */
+function decodeBytes(r){
+  try{ if (r.binaryData && r.binaryData.length) return new TextDecoder('utf-8', {fatal:true}).decode(new Uint8Array(r.binaryData)) }catch{}
+  try{ if (r.binaryData && r.binaryData.length) return new TextDecoder('big5').decode(new Uint8Array(r.binaryData)) }catch{}
+  return r.data;
+}
+function readQR(source, w, h, sizes){
+  const c = document.createElement('canvas'), ctx = c.getContext('2d', {willReadFrequently:true});
+  for (const max of sizes){
+    const s = Math.min(1, max / Math.max(w, h));
+    c.width = Math.round(w * s); c.height = Math.round(h * s);
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+    ctx.drawImage(source, 0, 0, c.width, c.height);
+    const d = ctx.getImageData(0, 0, c.width, c.height);
+    const r = jsQR(d.data, c.width, c.height, {inversionAttempts:'attemptBoth'});
+    if (r) return decodeBytes(r);
+  }
+  return null;
+}
+
+/* ---------- 掃描 ---------- */
+let history = store.get('history', []);
+async function scanFile(file){
+  if (!file || !file.type.startsWith('image/')){toast('請選擇圖片檔'); return}
+  const url = URL.createObjectURL(file);
+  $('dropInner').innerHTML = '<img alt="要掃描的圖片" src="' + url + '"><p class="hint">辨識中…</p>';
+  try{
+    const img = new Image(); img.src = url; await img.decode();
+    const text = readQR(img, img.naturalWidth, img.naturalHeight, [1000, 700, 1600, 450, 2400]);
+    $('dropInner').querySelector('.hint').textContent = text == null ? '這張圖找不到 QR Code' : '辨識完成';
+    if (text == null) showNone(); else {showResult(text); addHistory(text)}
+  }catch{
+    $('dropInner').querySelector('.hint').textContent = '這張圖片無法開啟，請換一張（JPG 或 PNG）';
+    showNone();
+  }
+}
+function classify(t){
+  const s = t.trim();
+  if (/^https?:\/\/\S+$/i.test(s)) return {kind:'網址', href:s};
+  if (/^www\.\S+\.\S+$/i.test(s)) return {kind:'網址', href:'https://' + s};
+  if (/^WIFI:/i.test(s)){
+    const get = k => (s.match(new RegExp('[:;]' + k + ':((?:\\\\.|[^;])*)', 'i')) || [])[1]?.replace(/\\(.)/g, '$1') || '';
+    return {kind:'Wi-Fi', wifi:{名稱:get('S'), 密碼:get('P') || '（無密碼）', 加密:get('T') || '無'}};
+  }
+  if (/^mailto:/i.test(s)) return {kind:'電子郵件', plain:s.slice(7)};
+  if (/^tel:/i.test(s)) return {kind:'電話', plain:s.slice(4)};
+  return {kind:'文字'};
+}
+function showResult(text){
+  const c = classify(text);
+  let body = '<span class="kind">' + c.kind + '</span>';
+  if (c.href){
+    let host = ''; try{host = new URL(c.href).hostname}catch{}
+    body += '<div class="text"><a href="' + esc(c.href) + '" target="_blank" rel="noopener noreferrer">' + esc(text) + '</a></div>';
+    if (host) body += '<p class="domain">會前往網域：<b>' + esc(host) + '</b><br><span class="hint">點開前請確認網域是你認得的網站。</span></p>';
+  } else if (c.wifi){
+    body += '<dl>' + Object.entries(c.wifi).map(([k, v]) => '<dt>' + k + '</dt><dd>' + esc(v) + '</dd>').join('') + '</dl>';
+  } else {
+    body += '<div class="text">' + esc(c.plain ?? text) + '</div>';
+  }
+  body += '<div class="actions">' + (c.href ? '<a class="btn" href="' + esc(c.href) + '" target="_blank" rel="noopener noreferrer">開啟網址</a>' : '') +
+    '<button class="ghost" id="rCopy">複製' + (c.wifi ? '密碼' : '內容') + '</button><button class="ghost" id="rMake">用這段內容產生 QR Code</button></div>';
+  $('result').innerHTML = '<h2>掃描結果</h2>' + body + '<div class="history" id="history"></div>';
+  $('rCopy').onclick = () => copyText(c.wifi ? c.wifi.密碼 : (c.plain ?? text));
+  $('rMake').onclick = () => {$('qText').value = text; save(); location.hash = '#make'};
+  drawHistory();
+}
+function showNone(){
+  $('result').innerHTML = '<h2>掃描結果</h2><p class="status err">找不到 QR Code。</p><p class="hint">請讓 QR Code 在畫面中清楚、不要太小或太斜，光線充足再試一次；也可以先裁切圖片只留下 QR Code。</p><div class="history" id="history"></div>';
+  drawHistory();
+}
+function addHistory(t){
+  history = [t, ...history.filter(x => x !== t)].slice(0, 6);
+  store.set('history', history); drawHistory();
+}
+function drawHistory(){
+  const h = $('history'); if (!h) return;
+  if (!history.length){h.innerHTML = ''; return}
+  h.innerHTML = '<h3>最近掃描</h3><ul>' + history.map((t, i) => '<li><button data-i="' + i + '"><span>' + esc(t) + '</span></button></li>').join('') + '</ul>';
+  h.querySelectorAll('button').forEach(b => b.onclick = () => showResult(history[+b.dataset.i]));
+}
+$('camInput').onchange = e => {scanFile(e.target.files[0]); e.target.value = ''};
+$('fileInput').onchange = e => {scanFile(e.target.files[0]); e.target.value = ''};
+const drop = $('drop');
+drop.addEventListener('dragover', e => {e.preventDefault(); drop.classList.add('over')});
+drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+drop.addEventListener('drop', e => {e.preventDefault(); drop.classList.remove('over'); scanFile(e.dataTransfer.files[0])});
+document.addEventListener('paste', e => {
+  const item = [...(e.clipboardData?.items || [])].find(i => i.type.startsWith('image/'));
+  if (item){e.preventDefault(); if (location.hash === '#make') location.hash = '#scan'; scanFile(item.getAsFile())}
+});
+
+/* ---------- 產生 ---------- */
+qrcode.stringToBytes = s => Array.from(new TextEncoder().encode(s));
+const canvas = document.createElement('canvas');
+let lastText = '', renderId = 0;
+
+function labelLines(t){
+  t = t.trim(); if (!t) return [];
+  if (t.length <= 6) return [t];
+  const half = Math.ceil(t.length / 2);
+  return [t.slice(0, half), t.slice(half)];
+}
+async function render(){
+  const id = ++renderId;
+  const text = $('qText').value, label = $('qLabel').value, style = document.querySelector('[name=style]:checked').value;
+  const fg = $('qColor').value, size = +$('qSize').value, st = $('qStatus');
+  lastText = text;
+  const setStatus = (cls, msg) => {st.className = 'status ' + cls; st.textContent = msg};
+  if (!text.trim()){
+    $('out').innerHTML = '<div class="empty">輸入網址或文字後，QR Code 會出現在這裡</div>'; setStatus('', ''); toggleBtns(false); return;
+  }
+  const make = t => {const q = qrcode(t, 'H'); q.addData(text, 'Byte'); q.make(); return q};
+  let q;
+  try{ q = make(0) }
+  catch{ $('out').innerHTML = '<div class="empty">內容太長了</div>'; setStatus('err', '內容太長，QR Code 放不下（最高容錯等級最多約 1200 個英數字或 400 個中文字），請縮短。'); toggleBtns(false); return }
+
+  const lines = style === 'none' ? [] : labelLines(label);
+  const seal = style === 'seal';
+  const family = seal ? '"Noto Serif TC", serif' : '"Noto Sans TC", sans-serif';
+  if (lines.length){ try{ await document.fonts.load('900 40px ' + family, lines.join('')) }catch{} }
+  if (id !== renderId) return;
+
+  // 先用原本大小；試掃不過就自動把文字縮小、或改用較大的版本再試
+  const base = q.getModuleCount(), tries = [];
+  for (const v of [0, 3, 6]) for (const k of [1, .85, .72]) tries.push([v, k]);
+  let ok = false, used = tries[0];
+  for (const [v, k] of lines.length ? tries : [[0, 1]]){
+    let qq = q;
+    if (v){ const tn = Math.min(40, (base - 17) / 4 + v); try{ qq = make(tn) }catch{ continue } }
+    draw(qq, lines, k, family, seal, fg, size);
+    used = [v, k];
+    if (readQR(canvas, canvas.width, canvas.width, [600, 900, 400]) === text){ ok = true; break }
+  }
+  if (!ok && lines.length) draw(q, lines, 1, family, seal, fg, size);
+
+  $('out').innerHTML = '<img alt="產生的 QR Code" src="' + canvas.toDataURL('image/png') + '">';
+  toggleBtns(true);
+  if (ok && used[1] < 1) setStatus('ok', '✓ 已自動試掃：可以正常掃描（文字稍微縮小，確保掃得到）。');
+  else if (ok) setStatus('ok', '✓ 已自動試掃：可以正常掃描。');
+  else if (lines.length) setStatus('warn', '⚠ 試掃沒有成功，中間文字可能蓋住太多。請減少字數，或改用深一點的顏色。');
+  else setStatus('warn', '⚠ 試掃沒有成功，請改用深一點的 QR Code 顏色。');
+}
+function draw(q, lines, k, family, seal, fg, size){
+  const n = q.getModuleCount(), quiet = 4, total = n + quiet * 2;
+  const cell = Math.max(4, Math.floor(size / total)), dim = cell * total, off = quiet * cell, A = n * cell;
+  canvas.width = canvas.height = dim;
+  const ctx = canvas.getContext('2d', {willReadFrequently:true});
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, dim, dim);
+  ctx.fillStyle = fg;
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) ctx.fillRect(off + c * cell, off + r * cell, cell, cell);
+  if (!lines.length) return;
+  const maxW = A * 0.36 * k, maxH = A * (lines.length > 1 ? 0.24 : 0.15) * k;
+  let f = A * 0.12;
+  ctx.font = '900 ' + f + 'px ' + family;
+  const widest = Math.max(...lines.map(l => ctx.measureText(l).width));
+  f = Math.min(f * k, f * maxW / widest, maxH / (lines.length * 1.15));
+  ctx.font = '900 ' + f + 'px ' + family;
+  const tw = Math.max(...lines.map(l => ctx.measureText(l).width)), lh = f * 1.15;
+  const pad = f * 0.42;
+  let bw = Math.ceil((tw + pad * 2) / cell), bh = Math.ceil((lh * lines.length + pad * 1.6) / cell);
+  if ((n - bw) % 2) bw++;
+  if ((n - bh) % 2) bh++;
+  const bx = off + (n - bw) / 2 * cell, by = off + (n - bh) / 2 * cell, W = bw * cell, H = bh * cell;
+  ctx.fillStyle = '#fff'; ctx.fillRect(bx - cell, by - cell, W + cell * 2, H + cell * 2);
+  if (seal){
+    ctx.fillStyle = '#c8361f'; roundRect(ctx, bx, by, W, H, cell * 1.2); ctx.fill();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(1.5, cell * 0.35);
+    roundRect(ctx, bx + cell * 0.6, by + cell * 0.6, W - cell * 1.2, H - cell * 1.2, cell * 0.7); ctx.stroke();
+    ctx.fillStyle = '#fff';
+  } else {
+    ctx.strokeStyle = fg; ctx.lineWidth = Math.max(1.5, cell * 0.3);
+    roundRect(ctx, bx + cell * 0.3, by + cell * 0.3, W - cell * 0.6, H - cell * 0.6, cell); ctx.stroke();
+    ctx.fillStyle = fg;
+  }
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  lines.forEach((l, i) => ctx.fillText(l, bx + W / 2, by + H / 2 + (i - (lines.length - 1) / 2) * lh + f * 0.04));
+}
+function roundRect(ctx, x, y, w, h, r){
+  ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+function toggleBtns(on){ for (const b of ['dlBtn', 'copyImgBtn', 'copyTextBtn']) $(b).disabled = !on }
+
+function save(){
+  store.set('make', {t:$('qText').value, l:$('qLabel').value, s:document.querySelector('[name=style]:checked').value, c:$('qColor').value, z:$('qSize').value});
+}
+const saved = store.get('make', null);
+if (saved){
+  $('qText').value = saved.t ?? $('qText').value; $('qLabel').value = saved.l ?? '';
+  const r = document.querySelector('[name=style][value="' + saved.s + '"]'); if (r) r.checked = true;
+  if (/^#[0-9a-f]{6}$/i.test(saved.c)) $('qColor').value = saved.c;
+  if ([...$('qSize').options].some(o => o.value === saved.z)) $('qSize').value = saved.z;
+}
+let deb;
+const onInput = () => {save(); clearTimeout(deb); deb = setTimeout(render, 180)};
+['qText', 'qLabel', 'qColor', 'qSize'].forEach(id => $(id).addEventListener('input', onInput));
+document.querySelectorAll('[name=style]').forEach(r => r.addEventListener('change', onInput));
+
+const fileName = () => 'QRCode' + ($('qLabel').value.trim() ? '-' + $('qLabel').value.trim().replace(/[\\/:*?"<>|]/g, '') : '') + '.png';
+const toBlob = () => new Promise(res => canvas.toBlob(res, 'image/png'));
+$('copyTextBtn').onclick = () => copyText(lastText);
+$('copyImgBtn').onclick = async () => {
+  try{ await navigator.clipboard.write([new ClipboardItem({'image/png': toBlob()})]); toast('已複製圖片，可以直接貼到 LINE 或文件') }
+  catch{ toast('這個瀏覽器不能複製圖片，請長按或右鍵另存') }
+};
+let downloads = null;
+$('dlBtn').hidden = false;
+$('dlBtn').onclick = async () => {
+  const blob = await toBlob();
+  if (downloads){
+    try{ await downloads.save({filename:fileName(), data:blob}); toast('已下載') }
+    catch(e){ if (e && e.code === 'declined') return; toast('無法下載，請長按或右鍵另存圖片') }
+    return;
+  }
+  // 一般網站（例如 GitHub Pages）直接下載
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = fileName();
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+};
+(async () => {
+  try{ downloads = window.claude?.use ? await window.claude.use('downloads') : null }catch{ downloads = null }
+})();
+
+drawHistory();
+route();
+render();
+}
+</script>
+</body>
+</html>
