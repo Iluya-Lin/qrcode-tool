@@ -1,5 +1,5 @@
 // QR Code 工具：離線快取。網頁本身每次先抓最新版，沒網路時才用快取。
-const CACHE = 'qr-tool-v3';
+const CACHE = 'qr-tool-v4';
 const CORE = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png',
   'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js',
   'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js'];
