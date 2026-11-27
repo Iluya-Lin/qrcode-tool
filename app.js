@@ -14,7 +14,7 @@ function route(){
     $('tab-' + k).toggleAttribute('aria-current', k === v);
     if (k === v) $('tab-' + k).setAttribute('aria-current', 'page');
   }
-  if (v === 'make') render();
+  if (v === 'make'){ stopLive(); render() }
 }
 addEventListener('hashchange', route);
 
@@ -43,6 +43,7 @@ function readQR(source, w, h, sizes, crops = [1]){
 let history = store.get('history', []), lastUrl = '';
 const dropStart = $('dropInner').innerHTML, resultStart = $('result').innerHTML;
 function clearScan(){
+  stopLive();
   if (lastUrl) URL.revokeObjectURL(lastUrl);
   lastUrl = '';
   $('dropInner').innerHTML = dropStart;
@@ -52,6 +53,7 @@ function clearScan(){
 }
 async function scanFile(file){
   if (!file || !file.type.startsWith('image/')){toast('請選擇圖片檔'); return}
+  stopLive(true);
   if (lastUrl) URL.revokeObjectURL(lastUrl);
   const url = lastUrl = URL.createObjectURL(file);
   $('clearBtn').hidden = false;
@@ -134,6 +136,83 @@ for (const id of ['camInput', 'fileInput']){
   $(id).onchange = e => {if (e.target.files[0]) scanFile(e.target.files[0])};
 }
 $('clearBtn').onclick = clearScan;
+
+/* ---------- 即時掃描（相機畫面自動辨識） ---------- */
+let stream = null, liveTimer = 0, detector = null, liveBusy = false;
+const lc = document.createElement('canvas'), lx = lc.getContext('2d', {willReadFrequently:true});
+const canLive = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+if (!canLive){ $('liveBtn').hidden = true; $('camLabel').hidden = false }
+async function startLive(){
+  if (stream){ stopLive(); return }
+  try{
+    stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}, width:{ideal:1280}, height:{ideal:720}}, audio:false});
+  }catch(e){
+    stream = null;
+    toast(e && e.name === 'NotAllowedError' ? '相機權限被拒絕，改用拍照方式；也可以到瀏覽器設定允許使用相機' : '無法開啟即時相機，改用拍照方式');
+    $('camInput').value = ''; $('camInput').click();
+    return;
+  }
+  if (!detector && 'BarcodeDetector' in window){
+    try{ const f = await BarcodeDetector.getSupportedFormats(); if (f.includes('qr_code')) detector = new BarcodeDetector({formats:['qr_code']}) }catch{ detector = null }
+  }
+  $('dropInner').innerHTML = '<video id="live" playsinline muted autoplay></video><p class="hint">把 QR Code 對準畫面，掃到會自動辨識</p><div class="livebar"><button type="button" id="shotBtn">拍照辨識</button></div>';
+  $('shotBtn').onclick = takeShot;
+  const v = $('live'); v.srcObject = stream;
+  try{ await v.play() }catch{}
+  $('liveBtn').textContent = '停止相機';
+  $('clearBtn').hidden = false;
+  liveTick();
+}
+async function liveTick(){
+  const v = $('live');
+  if (!stream || !v) return;
+  if (!liveBusy && v.readyState >= 2 && v.videoWidth){
+    liveBusy = true;
+    let text = null;
+    if (detector){ try{ const r = await detector.detect(v); if (r && r[0]) text = r[0].rawValue }catch{ detector = null } }
+    if (text == null){
+      const s = Math.min(1, 800 / Math.max(v.videoWidth, v.videoHeight));
+      lc.width = Math.round(v.videoWidth * s); lc.height = Math.round(v.videoHeight * s);
+      lx.drawImage(v, 0, 0, lc.width, lc.height);
+      const r = jsQR(lx.getImageData(0, 0, lc.width, lc.height).data, lc.width, lc.height, {inversionAttempts:'dontInvert'});
+      if (r) text = decodeBytes(r);
+    }
+    liveBusy = false;
+    if (text != null && stream){
+      lc.width = v.videoWidth; lc.height = v.videoHeight; lx.drawImage(v, 0, 0);
+      const snap = lc.toDataURL('image/jpeg', .8);
+      stopLive(true);
+      try{ navigator.vibrate && navigator.vibrate(80) }catch{}
+      $('dropInner').innerHTML = '<img alt="掃到的畫面" src="' + snap + '"><p class="hint">辨識完成</p>';
+      showResult(text); addHistory(text);
+      return;
+    }
+  }
+  liveTimer = setTimeout(liveTick, 120);
+}
+function takeShot(){
+  const v = $('live');
+  if (!stream || !v || !v.videoWidth) return;
+  lc.width = v.videoWidth; lc.height = v.videoHeight; lx.drawImage(v, 0, 0);
+  const snap = lc.toDataURL('image/jpeg', .9);
+  const shot = document.createElement('canvas'); shot.width = lc.width; shot.height = lc.height; shot.getContext('2d').drawImage(lc, 0, 0);
+  const text = readQR(shot, shot.width, shot.height, [1000, 700, 1600, 450], [1, .6, .4]);
+  if (text == null){ toast('這張沒有找到 QR Code，請靠近一點或對準後再拍'); return }
+  stopLive(true);
+  try{ navigator.vibrate && navigator.vibrate(80) }catch{}
+  $('dropInner').innerHTML = '<img alt="拍到的畫面" src="' + snap + '"><p class="hint">辨識完成</p>';
+  showResult(text); addHistory(text);
+}
+function stopLive(keepView){
+  clearTimeout(liveTimer);
+  if (!stream) return;
+  stream.getTracks().forEach(t => t.stop());
+  stream = null;
+  $('liveBtn').textContent = '相機掃描';
+  if (!keepView) $('dropInner').innerHTML = dropStart;
+}
+$('liveBtn').onclick = startLive;
+document.addEventListener('visibilitychange', () => { if (document.hidden) stopLive() });
 const drop = $('drop');
 drop.addEventListener('dragover', e => {e.preventDefault(); drop.classList.add('over')});
 drop.addEventListener('dragleave', () => drop.classList.remove('over'));
