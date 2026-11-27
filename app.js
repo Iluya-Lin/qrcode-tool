@@ -60,8 +60,20 @@ async function scanFile(file){
   $('clearBtn').hidden = false;
   $('dropInner').innerHTML = '<img alt="要掃描的圖片" src="' + url + '"><p class="hint">辨識中…</p>';
   try{
-    const img = new Image(); img.src = url; await img.decode();
-    const text = readQR(img, img.naturalWidth, img.naturalHeight, [1000, 700, 1600, 450, 2400], [1, .6, .4]);
+    // 先把大照片縮小到 1600px 再辨識，避免手機記憶體不足
+    let src = null, w = 0, h = 0;
+    try{
+      const probe = await createImageBitmap(file);
+      const k = Math.min(1, 1600 / Math.max(probe.width, probe.height));
+      if (k < 1){ src = await createImageBitmap(probe, {resizeWidth: Math.round(probe.width * k), resizeHeight: Math.round(probe.height * k), resizeQuality: 'high'}); probe.close() }
+      else src = probe;
+      w = src.width; h = src.height;
+    }catch{
+      const img = new Image(); img.src = url; await img.decode();
+      src = img; w = img.naturalWidth; h = img.naturalHeight;
+    }
+    const text = readQR(src, w, h, [1000, 700, 1600, 450], [1, .6, .4]);
+    if (src.close) src.close();
     $('dropInner').querySelector('.hint').textContent = text == null ? '這張圖找不到 QR Code' : '辨識完成';
     if (text == null) showNone(); else {showResult(text); addHistory(text)}
   }catch{
@@ -195,10 +207,10 @@ async function liveTick(){
 function takeShot(){
   const v = $('live');
   if (!stream || !v || !v.videoWidth) return;
-  lc.width = v.videoWidth; lc.height = v.videoHeight; lx.drawImage(v, 0, 0);
-  const snap = lc.toDataURL('image/jpeg', .9);
-  const shot = document.createElement('canvas'); shot.width = lc.width; shot.height = lc.height; shot.getContext('2d').drawImage(lc, 0, 0);
-  const text = readQR(shot, shot.width, shot.height, [1000, 700, 1600, 450], [1, .6, .4]);
+  const k = Math.min(1, 1280 / Math.max(v.videoWidth, v.videoHeight));
+  lc.width = Math.round(v.videoWidth * k); lc.height = Math.round(v.videoHeight * k); lx.drawImage(v, 0, 0, lc.width, lc.height);
+  const text = readQR(lc, lc.width, lc.height, [1000, 700, 450], [1, .6, .4]);
+  const snap = text == null ? '' : lc.toDataURL('image/jpeg', .8);
   if (text == null){ toast('這張沒有找到 QR Code，請靠近一點或對準後再拍'); return }
   stopLive(true);
   try{ navigator.vibrate && navigator.vibrate(80) }catch{}
