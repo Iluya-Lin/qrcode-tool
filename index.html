@@ -15,12 +15,12 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <style>
-@font-face{font-family:"QR Serif";src:url(fonts/serif900.woff2) format("woff2");font-weight:900;font-display:swap}
-@font-face{font-family:"QR Fangsong";src:url(fonts/fangsong.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:"QR Serif";src:url(serif900.woff2) format("woff2");font-weight:900;font-display:swap}
+@font-face{font-family:"QR Fangsong";src:url(fangsong.woff2) format("woff2");font-weight:400;font-display:swap}
 /* VOICE: 安靜俐落的小工具，像在白紙上蓋一枚章
 IDEA: 中文印章 — QR Code 正中央的繁體字可以蓋成朱紅方印
 PICTURE: 即時產生的 QR Code 本身，大而清楚；掃描頁是可放圖的取景框
-COLOUR and TYPE: 紙白、墨黑、莫蘭迪；介面用手機內建黑體，明體與仿宋字型放在本站 fonts/
+COLOUR and TYPE: 紙白、墨黑、莫蘭迪；介面用手機內建黑體，明體與仿宋字型放在本站
 LAYOUT: 頂部切換「掃描／產生」；寬螢幕左側設定右側成品，窄螢幕成品在上 */
 :root{color-scheme:light dark;--bg:light-dark(#f7f5f0,#141312);--card:light-dark(#fff,#1f1d1b);--ink:light-dark(#1b1a19,#f1eee9);--mute:light-dark(#6b665f,#a8a197);--line:light-dark(#e2ddd3,#36332f);--red:#c8361f;--redink:light-dark(#b02d18,#ff8a72);--ok:light-dark(#2c7a3b,#86d692);--warn:light-dark(#9a5a00,#f3b55a)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -185,8 +185,8 @@ button.small{min-height:36px;padding:0 12px;font-size:14px}
 </div>
 <div class="toast" id="toast" role="status"></div>
 
-<script src="lib/qrcode.js"></script>
-<script src="lib/jsQR.js"></script>
+<script src="qrcode.js"></script>
+<script src="jsQR.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

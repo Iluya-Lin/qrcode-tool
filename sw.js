@@ -1,8 +1,8 @@
 // QR Code 工具：離線快取。網頁本身每次先抓最新版，沒網路時才用快取。
-const CACHE = 'qr-tool-v5';
+const CACHE = 'qr-tool-v6';
 // 全部檔案都放在本站，不從外部網站載入。字型較大，用到時才快取。
 const CORE = ['./', './index.html', './app.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png',
-  './lib/qrcode.js', './lib/jsQR.js'];
+  './qrcode.js', './jsQR.js'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => Promise.all(CORE.map(u => c.add(u).catch(() => {})))).then(() => self.skipWaiting()));
