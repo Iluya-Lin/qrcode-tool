@@ -96,6 +96,7 @@ dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;margin:12p
       <div class="actions">
         <label class="btn">拍照掃描<input type="file" accept="image/*" capture="environment" id="camInput"></label>
         <label class="btn ghost">選擇圖片<input type="file" accept="image/*" id="fileInput"></label>
+        <button class="ghost" id="clearBtn" hidden>清除，重新掃描</button>
       </div>
       <p class="hint">手機上按「拍照掃描」會開啟相機，拍好後自動辨識。圖片只在你的瀏覽器裡處理，不會上傳。</p>
     </div>
@@ -177,13 +178,14 @@ function decodeBytes(r){
   try{ if (r.binaryData && r.binaryData.length) return new TextDecoder('big5').decode(new Uint8Array(r.binaryData)) }catch{}
   return r.data;
 }
-function readQR(source, w, h, sizes){
+function readQR(source, w, h, sizes, crops = [1]){
   const c = document.createElement('canvas'), ctx = c.getContext('2d', {willReadFrequently:true});
-  for (const max of sizes){
-    const s = Math.min(1, max / Math.max(w, h));
-    c.width = Math.round(w * s); c.height = Math.round(h * s);
+  for (const k of crops) for (const max of sizes){
+    const cw = w * k, ch = h * k, sx = (w - cw) / 2, sy = (h - ch) / 2;
+    const s = Math.min(1, max / Math.max(cw, ch));
+    c.width = Math.round(cw * s); c.height = Math.round(ch * s);
     ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
-    ctx.drawImage(source, 0, 0, c.width, c.height);
+    ctx.drawImage(source, sx, sy, cw, ch, 0, 0, c.width, c.height);
     const d = ctx.getImageData(0, 0, c.width, c.height);
     const r = jsQR(d.data, c.width, c.height, {inversionAttempts:'attemptBoth'});
     if (r) return decodeBytes(r);
@@ -192,14 +194,25 @@ function readQR(source, w, h, sizes){
 }
 
 /* ---------- 掃描 ---------- */
-let history = store.get('history', []);
+let history = store.get('history', []), lastUrl = '';
+const dropStart = $('dropInner').innerHTML, resultStart = $('result').innerHTML;
+function clearScan(){
+  if (lastUrl) URL.revokeObjectURL(lastUrl);
+  lastUrl = '';
+  $('dropInner').innerHTML = dropStart;
+  $('result').innerHTML = resultStart;
+  $('clearBtn').hidden = true;
+  drawHistory();
+}
 async function scanFile(file){
   if (!file || !file.type.startsWith('image/')){toast('請選擇圖片檔'); return}
-  const url = URL.createObjectURL(file);
+  if (lastUrl) URL.revokeObjectURL(lastUrl);
+  const url = lastUrl = URL.createObjectURL(file);
+  $('clearBtn').hidden = false;
   $('dropInner').innerHTML = '<img alt="要掃描的圖片" src="' + url + '"><p class="hint">辨識中…</p>';
   try{
     const img = new Image(); img.src = url; await img.decode();
-    const text = readQR(img, img.naturalWidth, img.naturalHeight, [1000, 700, 1600, 450, 2400]);
+    const text = readQR(img, img.naturalWidth, img.naturalHeight, [1000, 700, 1600, 450, 2400], [1, .6, .4]);
     $('dropInner').querySelector('.hint').textContent = text == null ? '這張圖找不到 QR Code' : '辨識完成';
     if (text == null) showNone(); else {showResult(text); addHistory(text)}
   }catch{
@@ -252,8 +265,11 @@ function drawHistory(){
   h.innerHTML = '<h3>最近掃描</h3><ul>' + history.map((t, i) => '<li><button data-i="' + i + '"><span>' + esc(t) + '</span></button></li>').join('') + '</ul>';
   h.querySelectorAll('button').forEach(b => b.onclick = () => showResult(history[+b.dataset.i]));
 }
-$('camInput').onchange = e => {scanFile(e.target.files[0]); e.target.value = ''};
-$('fileInput').onchange = e => {scanFile(e.target.files[0]); e.target.value = ''};
+for (const id of ['camInput', 'fileInput']){
+  $(id).onclick = e => {e.target.value = ''};
+  $(id).onchange = e => {if (e.target.files[0]) scanFile(e.target.files[0])};
+}
+$('clearBtn').onclick = clearScan;
 const drop = $('drop');
 drop.addEventListener('dragover', e => {e.preventDefault(); drop.classList.add('over')});
 drop.addEventListener('dragleave', () => drop.classList.remove('over'));
