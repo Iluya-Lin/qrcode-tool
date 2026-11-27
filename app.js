@@ -149,8 +149,8 @@ async function startLive(auto){
     stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}, width:{ideal:1280}, height:{ideal:720}}, audio:false});
   }catch(e){
     stream = null;
-    if (auto === true) return;
-    toast(e && e.name === 'NotAllowedError' ? '相機權限被拒絕，改用拍照方式；也可以到瀏覽器設定允許使用相機' : '無法開啟即時相機，改用拍照方式');
+    if (auto === true){ const h = $('dropInner').querySelector('.hint'); if (h) h.textContent = '相機沒有自動開啟，請按下方「相機掃描」（錯誤：' + (e && e.name || '未知') + '）'; return }
+    toast(e && e.name === 'NotAllowedError' ? '相機權限被拒絕，改用拍照方式；也可以到瀏覽器設定允許使用相機' : '無法開啟即時相機（' + (e && e.name || '未知錯誤') + '），改用拍照方式');
     $('camInput').value = ''; $('camInput').click();
     return;
   }
