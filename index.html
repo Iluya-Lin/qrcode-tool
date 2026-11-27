@@ -4,8 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>QR Code 工具</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#f7f5f0" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141312" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="QR 工具">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Noto+Serif+TC:wght@900&display=swap" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/@free-fonts/zhuque-fangsong@1.0.0/zhuque-fangsong.css" rel="stylesheet">
 <style>
 /* VOICE: 安靜俐落的小工具，像在白紙上蓋一枚章
 IDEA: 中文印章 — QR Code 正中央的繁體字可以蓋成朱紅方印
@@ -20,7 +29,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans TC"
 header{display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between;margin-bottom:24px}
 h1{font-size:clamp(28px,4vw,40px);line-height:1.05;margin:0;font-weight:900;text-wrap:balance;display:flex;align-items:center;gap:12px}
 [hidden]{display:none!important}
-.seal{display:inline-grid;place-items:center;width:2em;height:2em;background:var(--red);color:#fff;border-radius:6px;font:900 .55em/1 "Noto Serif TC",serif;box-shadow:inset 0 0 0 2px var(--red),inset 0 0 0 4px #fff}
+.seal{display:inline-grid;place-items:center;width:2em;height:2em;background:#6f8aa6;color:#fff;border-radius:6px;font:700 .55em/1 "Microsoft JhengHei","Noto Sans TC",sans-serif;box-shadow:inset 0 0 0 2px #6f8aa6,inset 0 0 0 4px #fff}
 .tabs{display:flex;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:4px}
 .tabs a{min-height:44px;display:flex;align-items:center;padding:0 20px;border-radius:999px;color:var(--mute);text-decoration:none;font-weight:700}
 .tabs a[aria-current=page]{background:var(--ink);color:var(--bg)}
@@ -38,6 +47,9 @@ textarea{resize:vertical;min-height:88px;font-family:ui-monospace,Menlo,Consolas
 .chips label{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:12px;cursor:pointer;background:var(--bg)}
 .chips input{accent-color:var(--red);width:18px;height:18px;margin:0}
 .chips label:has(input:checked){border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.swatches{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+.swatches button{width:32px;height:32px;min-height:0;padding:0;border-radius:50%;background:var(--c);border:2px solid var(--card);box-shadow:0 0 0 1px var(--line)}
+.swatches button[aria-pressed=true]{box-shadow:0 0 0 2px var(--ink)}
 .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
 input[type=color]{width:100%;height:44px;border:1px solid var(--line);border-radius:12px;background:var(--bg);padding:4px;cursor:pointer}
 button,.btn{font:inherit;font-weight:700;min-height:44px;padding:0 18px;border-radius:12px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}
@@ -77,6 +89,7 @@ dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;margin:12p
 <div class="band">
   <header>
     <h1><span class="seal" aria-hidden="true">碼</span>QR Code 工具</h1>
+    <button id="installBtn" class="ghost" hidden>安裝成 App</button>
     <nav class="tabs" aria-label="切換功能">
       <a href="#scan" id="tab-scan">掃描 QR Code</a>
       <a href="#make" id="tab-make">產生 QR Code</a>
@@ -123,10 +136,27 @@ dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;margin:12p
       <div class="row">
         <span class="f" style="display:block;font-weight:700;margin-bottom:6px">中間樣式</span>
         <div class="chips" role="radiogroup">
-          <label><input type="radio" name="style" value="seal" checked>朱紅印章</label>
-          <label><input type="radio" name="style" value="plain">白底文字</label>
+          <label><input type="radio" name="style" value="plain" checked>白底彩色字</label>
+          <label><input type="radio" name="style" value="seal">彩色底白字（印章）</label>
           <label><input type="radio" name="style" value="none">不放文字</label>
         </div>
+      </div>
+      <div class="row two">
+        <div><label class="f" for="tColor">文字顏色</label><input type="color" id="tColor" value="#6f8aa6">
+          <div class="swatches" aria-label="常用顏色">
+            <button type="button" data-c="#6f8aa6" style="--c:#6f8aa6" aria-label="霧藍" title="霧藍"></button>
+            <button type="button" data-c="#4f6378" style="--c:#4f6378" aria-label="深灰藍" title="深灰藍"></button>
+            <button type="button" data-c="#8a9a86" style="--c:#8a9a86" aria-label="灰綠" title="灰綠"></button>
+            <button type="button" data-c="#c49a94" style="--c:#c49a94" aria-label="豆沙粉" title="豆沙粉"></button>
+            <button type="button" data-c="#9d8ea8" style="--c:#9d8ea8" aria-label="灰紫" title="灰紫"></button>
+            <button type="button" data-c="#b39b84" style="--c:#b39b84" aria-label="奶茶" title="奶茶"></button>
+            <button type="button" data-c="#c9a85c" style="--c:#c9a85c" aria-label="芥末黃" title="芥末黃"></button>
+            <button type="button" data-c="#5e5a57" style="--c:#5e5a57" aria-label="炭灰" title="炭灰"></button>
+            <button type="button" data-c="#c8361f" style="--c:#c8361f" aria-label="朱紅（原本的紅）" title="朱紅（原本的紅）"></button>
+          </div>
+          <p class="hint" id="swName" style="margin-top:4px">莫蘭迪色：霧藍</p></div>
+        <div><label class="f" for="qFont">字體</label>
+          <select id="qFont"><option value="hei" selected>正黑體</option><option value="fang">仿宋體</option><option value="ming">明體</option></select></div>
       </div>
       <div class="row two">
         <div><label class="f" for="qColor">QR Code 顏色</label><input type="color" id="qColor" value="#1b1a19"></div>
@@ -306,7 +336,7 @@ async function render(){
 
   const lines = style === 'none' ? [] : labelLines(label);
   const seal = style === 'seal';
-  const family = seal ? '"Noto Serif TC", serif' : '"Noto Sans TC", sans-serif';
+  const family = {ming:'"Noto Serif TC", serif', fang:'"Zhuque Fangsong", "FangSong", serif'}[$('qFont').value] || '"Microsoft JhengHei", "微軟正黑體", "Noto Sans TC", sans-serif';
   if (lines.length){ try{ await document.fonts.load('900 40px ' + family, lines.join('')) }catch{} }
   if (id !== renderId) return;
 
@@ -353,14 +383,14 @@ function draw(q, lines, k, family, seal, fg, size){
   const bx = off + (n - bw) / 2 * cell, by = off + (n - bh) / 2 * cell, W = bw * cell, H = bh * cell;
   ctx.fillStyle = '#fff'; ctx.fillRect(bx - cell, by - cell, W + cell * 2, H + cell * 2);
   if (seal){
-    ctx.fillStyle = '#c8361f'; roundRect(ctx, bx, by, W, H, cell * 1.2); ctx.fill();
+    ctx.fillStyle = $('tColor').value; roundRect(ctx, bx, by, W, H, cell * 1.2); ctx.fill();
     ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(1.5, cell * 0.35);
     roundRect(ctx, bx + cell * 0.6, by + cell * 0.6, W - cell * 1.2, H - cell * 1.2, cell * 0.7); ctx.stroke();
     ctx.fillStyle = '#fff';
   } else {
-    ctx.strokeStyle = fg; ctx.lineWidth = Math.max(1.5, cell * 0.3);
+    ctx.strokeStyle = $('tColor').value; ctx.lineWidth = Math.max(1.5, cell * 0.3);
     roundRect(ctx, bx + cell * 0.3, by + cell * 0.3, W - cell * 0.6, H - cell * 0.6, cell); ctx.stroke();
-    ctx.fillStyle = fg;
+    ctx.fillStyle = $('tColor').value;
   }
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   lines.forEach((l, i) => ctx.fillText(l, bx + W / 2, by + H / 2 + (i - (lines.length - 1) / 2) * lh + f * 0.04));
@@ -372,18 +402,27 @@ function roundRect(ctx, x, y, w, h, r){
 function toggleBtns(on){ for (const b of ['dlBtn', 'copyImgBtn', 'copyTextBtn']) $(b).disabled = !on }
 
 function save(){
-  store.set('make', {t:$('qText').value, l:$('qLabel').value, s:document.querySelector('[name=style]:checked').value, c:$('qColor').value, z:$('qSize').value});
+  store.set('make', {t:$('qText').value, l:$('qLabel').value, s:document.querySelector('[name=style]:checked').value, c:$('qColor').value, z:$('qSize').value, tc:$('tColor').value, fo:$('qFont').value});
 }
 const saved = store.get('make', null);
 if (saved){
   $('qText').value = saved.t ?? $('qText').value; $('qLabel').value = saved.l ?? '';
   const r = document.querySelector('[name=style][value="' + saved.s + '"]'); if (r) r.checked = true;
   if (/^#[0-9a-f]{6}$/i.test(saved.c)) $('qColor').value = saved.c;
+  if (/^#[0-9a-f]{6}$/i.test(saved.tc)) $('tColor').value = saved.tc;
+  if (['ming', 'hei', 'fang'].includes(saved.fo)) $('qFont').value = saved.fo;
   if ([...$('qSize').options].some(o => o.value === saved.z)) $('qSize').value = saved.z;
 }
 let deb;
 const onInput = () => {save(); clearTimeout(deb); deb = setTimeout(render, 180)};
-['qText', 'qLabel', 'qColor', 'qSize'].forEach(id => $(id).addEventListener('input', onInput));
+['qText', 'qLabel', 'qColor', 'qSize', 'tColor', 'qFont'].forEach(id => $(id).addEventListener('input', onInput));
+const markSwatch = () => {
+  let name = '自訂顏色';
+  document.querySelectorAll('.swatches button').forEach(b => {const on = b.dataset.c === $('tColor').value.toLowerCase(); b.setAttribute('aria-pressed', on); if (on) name = (b.dataset.c === '#c8361f' ? '' : '莫蘭迪色：') + b.getAttribute('aria-label')});
+  $('swName').textContent = name;
+};
+document.querySelectorAll('.swatches button').forEach(b => b.onclick = () => {$('tColor').value = b.dataset.c; markSwatch(); onInput()});
+$('tColor').addEventListener('input', markSwatch); markSwatch();
 document.querySelectorAll('[name=style]').forEach(r => r.addEventListener('change', onInput));
 
 const fileName = () => 'QRCode' + ($('qLabel').value.trim() ? '-' + $('qLabel').value.trim().replace(/[\\/:*?"<>|]/g, '') : '') + '.png';
@@ -411,6 +450,16 @@ $('dlBtn').onclick = async () => {
 (async () => {
   try{ downloads = window.claude?.use ? await window.claude.use('downloads') : null }catch{ downloads = null }
 })();
+
+/* ---------- PWA：離線與安裝 ---------- */
+if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
+let installEvt = null;
+addEventListener('beforeinstallprompt', e => {e.preventDefault(); installEvt = e; $('installBtn').hidden = false});
+addEventListener('appinstalled', () => {$('installBtn').hidden = true; toast('已安裝，可以從主畫面打開')});
+$('installBtn').onclick = async () => {
+  if (!installEvt) return;
+  installEvt.prompt(); await installEvt.userChoice.catch(() => {}); installEvt = null; $('installBtn').hidden = true;
+};
 
 drawHistory();
 route();
