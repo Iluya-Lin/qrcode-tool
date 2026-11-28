@@ -24,16 +24,38 @@ function decodeBytes(r){
   try{ if (r.binaryData && r.binaryData.length) return new TextDecoder('big5').decode(new Uint8Array(r.binaryData)) }catch{}
   return r.data;
 }
+// 加強對比：把畫面轉成灰階，再把最暗到最亮拉開，光線不足時比較容易辨識
+function enhance(d){
+  const a = d.data, n = a.length / 4, hist = new Uint32Array(256);
+  for (let i = 0; i < a.length; i += 4){ const y = (a[i] * 77 + a[i + 1] * 150 + a[i + 2] * 29) >> 8; a[i] = y; hist[y]++ }
+  let lo = 0, hi = 255, acc = 0;
+  for (; lo < 255; lo++){ acc += hist[lo]; if (acc > n * 0.02) break }
+  acc = 0;
+  for (; hi > 0; hi--){ acc += hist[hi]; if (acc > n * 0.02) break }
+  const span = Math.max(1, hi - lo);
+  for (let i = 0; i < a.length; i += 4){ const v = Math.max(0, Math.min(255, (a[i] - lo) * 255 / span)); a[i] = a[i + 1] = a[i + 2] = v }
+  return d;
+}
+function brightness(d){
+  const a = d.data; let sum = 0, cnt = 0;
+  for (let i = 0; i < a.length; i += 64){ sum += (a[i] + a[i + 1] + a[i + 2]) / 3; cnt++ }
+  return sum / cnt;
+}
 function readQR(source, w, h, sizes, crops = [1]){
   const c = document.createElement('canvas'), ctx = c.getContext('2d', {willReadFrequently:true});
+  let last = '';
   for (const k of crops) for (const max of sizes){
     const cw = w * k, ch = h * k, sx = (w - cw) / 2, sy = (h - ch) / 2;
-    const s = Math.min(1, max / Math.max(cw, ch));
-    c.width = Math.round(cw * s); c.height = Math.round(ch * s);
-    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
-    ctx.drawImage(source, sx, sy, cw, ch, 0, 0, c.width, c.height);
-    const d = ctx.getImageData(0, 0, c.width, c.height);
-    const r = jsQR(d.data, c.width, c.height, {inversionAttempts:'attemptBoth'});
+    const s = Math.min(2, max / Math.max(cw, ch)); // 小範圍允許放大到 2 倍
+    const W = Math.round(cw * s), H = Math.round(ch * s);
+    if (W + 'x' + H + '@' + k === last) continue;
+    last = W + 'x' + H + '@' + k;
+    c.width = W; c.height = H;
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
+    ctx.drawImage(source, sx, sy, cw, ch, 0, 0, W, H);
+    const d = ctx.getImageData(0, 0, W, H);
+    let r = jsQR(d.data, W, H, {inversionAttempts:'attemptBoth'});
+    if (!r) r = jsQR(enhance(d).data, W, H, {inversionAttempts:'dontInvert'});
     if (r) return decodeBytes(r);
   }
   return null;
@@ -61,9 +83,10 @@ async function scanFile(file){
   $('dropInner').innerHTML = '<img alt="要掃描的圖片" src="' + url + '"><p class="hint">辨識中…</p>';
   try{
     // 先把大照片縮小到 1600px 再辨識，避免手機記憶體不足
-    let src = null, w = 0, h = 0;
+    let src = null, w = 0, h = 0, fullW = 0, fullH = 0;
     try{
       const probe = await createImageBitmap(file);
+      fullW = probe.width; fullH = probe.height;
       const k = Math.min(1, 1600 / Math.max(probe.width, probe.height));
       if (k < 1){ src = await createImageBitmap(probe, {resizeWidth: Math.round(probe.width * k), resizeHeight: Math.round(probe.height * k), resizeQuality: 'high'}); probe.close() }
       else src = probe;
@@ -72,8 +95,22 @@ async function scanFile(file){
       const img = new Image(); img.src = url; await img.decode();
       src = img; w = img.naturalWidth; h = img.naturalHeight;
     }
-    const text = readQR(src, w, h, [1000, 700, 1600, 450], [1, .6, .4]);
+    let text = readQR(src, w, h, [1000, 700, 1600], [1, .6, .4]);
     if (src.close) src.close();
+    // 還找不到：從原始照片的中間區域用原解析度再找一次（小的 QR Code）
+    if (text == null && fullW > 1600){
+      const W = fullW, H = fullH;
+      for (const k of [.5, .3]){
+        try{
+          const cw = Math.round(W * k), ch = Math.round(H * k);
+          const sc = Math.min(1, 1400 / Math.max(cw, ch));
+          const part = await createImageBitmap(file, Math.round((W - cw) / 2), Math.round((H - ch) / 2), cw, ch, {resizeWidth: Math.round(cw * sc), resizeHeight: Math.round(ch * sc), resizeQuality: 'high'});
+          text = readQR(part, part.width, part.height, [1400, 900], [1]);
+          part.close();
+          if (text != null) break;
+        }catch{ break }
+      }
+    }
     $('dropInner').querySelector('.hint').textContent = text == null ? '這張圖找不到 QR Code' : '辨識完成';
     if (text == null) showNone(); else {showResult(text); addHistory(text)}
   }catch{
@@ -151,14 +188,19 @@ for (const id of ['camInput', 'fileInput']){
 $('clearBtn').onclick = clearScan;
 
 /* ---------- 即時掃描（相機畫面自動辨識） ---------- */
-let stream = null, liveTimer = 0, detector = null, liveBusy = false;
+let stream = null, liveTimer = 0, detector = null, liveBusy = false, liveFrame = 0, lightLow = false, torchOn = false;
+function noteLight(b){
+  lightLow = b < 70;
+  const tip = document.querySelector('.camtip');
+  if (tip) tip.textContent = lightLow ? (!$('torchBtn').hidden && !torchOn ? '光線有點暗，可以按下方「手電筒」' : '光線有點暗，請移到亮一點的地方') : '把 QR Code 放進框框裡';
+}
 const lc = document.createElement('canvas'), lx = lc.getContext('2d', {willReadFrequently:true});
 const canLive = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
 if (!canLive){ $('liveBtn').hidden = true; $('camLabel').hidden = false }
 async function startLive(auto){
   if (stream){ if (auto !== true) stopLive(); return }
   try{
-    stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}, width:{ideal:1280}, height:{ideal:720}}, audio:false});
+    stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}, width:{ideal:1920}, height:{ideal:1080}}, audio:false});
   }catch(e){
     stream = null;
     if (auto === true){ const h = $('dropInner').querySelector('.hint'); if (h) h.textContent = '相機沒有自動開啟，請按下方「相機掃描」（錯誤：' + (e && e.name || '未知') + '）'; return }
@@ -169,8 +211,12 @@ async function startLive(auto){
   if (!detector && 'BarcodeDetector' in window){
     try{ const f = await BarcodeDetector.getSupportedFormats(); if (f.includes('qr_code')) detector = new BarcodeDetector({formats:['qr_code']}) }catch{ detector = null }
   }
-  $('dropInner').innerHTML = '<video id="live" playsinline muted autoplay></video><p class="hint">把 QR Code 對準畫面，掃到會自動辨識</p><div class="livebar"><button type="button" id="shotBtn">拍照辨識</button></div>';
+  $('drop').classList.add('live');
+  $('dropInner').innerHTML = '<div class="cam"><video id="live" playsinline muted autoplay></video><div class="aim"><i></i><i></i><i></i><i></i><b></b></div><div class="camtip">把 QR Code 放進框框裡</div></div>' +
+    '<div class="zoom" id="zoomRow" hidden><span>縮小</span><input type="range" id="zoomIn" aria-label="放大倍率"><span>放大</span></div>' +
+    '<div class="livebar"><button type="button" id="shotBtn">拍照辨識</button><button type="button" class="ghost" id="torchBtn" hidden>手電筒</button></div>';
   $('shotBtn').onclick = takeShot;
+  setupTrack();
   const v = $('live'); v.srcObject = stream;
   try{ await v.play() }catch{}
   $('liveBtn').textContent = '停止相機';
@@ -183,13 +229,24 @@ async function liveTick(){
   if (!liveBusy && v.readyState >= 2 && v.videoWidth){
     liveBusy = true;
     let text = null;
-    if (detector){ try{ const r = await detector.detect(v); if (r && r[0]) text = r[0].rawValue }catch{ detector = null } }
+    liveFrame++;
+    // 輪流掃：整個畫面 → 中間一半 → 中間三成（放大看小的 QR Code）
+    const crop = [1, 0.5, 0.3][liveFrame % 3];
+    if (detector && crop === 1){ try{ const r = await detector.detect(v); if (r && r[0]) text = r[0].rawValue }catch{ detector = null } }
     if (text == null){
-      const s = Math.min(1, 800 / Math.max(v.videoWidth, v.videoHeight));
-      lc.width = Math.round(v.videoWidth * s); lc.height = Math.round(v.videoHeight * s);
-      lx.drawImage(v, 0, 0, lc.width, lc.height);
-      const r = jsQR(lx.getImageData(0, 0, lc.width, lc.height).data, lc.width, lc.height, {inversionAttempts:'dontInvert'});
-      if (r) text = decodeBytes(r);
+      const cw = v.videoWidth * crop, ch = v.videoHeight * crop;
+      const s = Math.min(1, 1000 / Math.max(cw, ch)); // 不放大，保持原始清晰度
+      lc.width = Math.round(cw * s); lc.height = Math.round(ch * s);
+      lx.drawImage(v, (v.videoWidth - cw) / 2, (v.videoHeight - ch) / 2, cw, ch, 0, 0, lc.width, lc.height);
+      if (detector && crop < 1){ try{ const r = await detector.detect(lc); if (r && r[0]) text = r[0].rawValue }catch{} }
+      if (text == null){
+        const d = lx.getImageData(0, 0, lc.width, lc.height);
+        if (crop === 1) noteLight(brightness(d));
+        let r = null;
+        if (liveFrame % 2 === 0) r = jsQR(d.data, lc.width, lc.height, {inversionAttempts:'dontInvert'});
+        if (!r) r = jsQR(enhance(d).data, lc.width, lc.height, {inversionAttempts:'dontInvert'}); // 加強對比後再試（暗處、小圖）
+        if (r) text = decodeBytes(r);
+      }
     }
     liveBusy = false;
     if (text != null && stream){
@@ -204,13 +261,31 @@ async function liveTick(){
   }
   liveTimer = setTimeout(liveTick, 120);
 }
+function setupTrack(){
+  const track = stream && stream.getVideoTracks()[0];
+  if (!track || !track.getCapabilities) return;
+  let cap = {};
+  try{ cap = track.getCapabilities() }catch{}
+  if (cap.focusMode && cap.focusMode.includes('continuous')) track.applyConstraints({advanced:[{focusMode:'continuous'}]}).catch(() => {});
+  if (cap.torch){
+    $('torchBtn').hidden = false; torchOn = false;
+    $('torchBtn').onclick = () => { const on = !torchOn; track.applyConstraints({advanced:[{torch:on}]}).then(() => { torchOn = on; $('torchBtn').classList.toggle('on', on) }).catch(() => toast('這支手機不支援手電筒')) };
+  }
+  if (cap.zoom && cap.zoom.max > cap.zoom.min){
+    const z = $('zoomIn'); z.min = cap.zoom.min; z.max = Math.min(cap.zoom.max, cap.zoom.min * 5); z.step = cap.zoom.step || 0.1;
+    try{ z.value = track.getSettings().zoom || cap.zoom.min }catch{ z.value = cap.zoom.min }
+    $('zoomRow').hidden = false;
+    // 預設稍微放大 1.5 倍，手機可以拿遠一點，小的 QR Code 也比較清楚
+    if (cap.zoom.max >= 2 && +z.value <= cap.zoom.min){ z.value = Math.max(cap.zoom.min, 1.5); track.applyConstraints({advanced:[{zoom:+z.value}]}).catch(() => {}) }
+    z.oninput = () => track.applyConstraints({advanced:[{zoom:+z.value}]}).catch(() => {});
+  }
+}
 function takeShot(){
   const v = $('live');
   if (!stream || !v || !v.videoWidth) return;
-  const k = Math.min(1, 1280 / Math.max(v.videoWidth, v.videoHeight));
-  lc.width = Math.round(v.videoWidth * k); lc.height = Math.round(v.videoHeight * k); lx.drawImage(v, 0, 0, lc.width, lc.height);
-  const text = readQR(lc, lc.width, lc.height, [1000, 700, 450], [1, .6, .4]);
-  const snap = text == null ? '' : lc.toDataURL('image/jpeg', .8);
+  const text = readQR(v, v.videoWidth, v.videoHeight, [1000, 700], [1, .6, .4, .25]);
+  let snap = '';
+  if (text != null){ const k = Math.min(1, 1280 / Math.max(v.videoWidth, v.videoHeight)); lc.width = Math.round(v.videoWidth * k); lc.height = Math.round(v.videoHeight * k); lx.drawImage(v, 0, 0, lc.width, lc.height); snap = lc.toDataURL('image/jpeg', .8) }
   if (text == null){ toast('這張沒有找到 QR Code，請靠近一點或對準後再拍'); return }
   stopLive(true);
   try{ navigator.vibrate && navigator.vibrate(80) }catch{}
@@ -223,6 +298,7 @@ function stopLive(keepView){
   stream.getTracks().forEach(t => t.stop());
   stream = null;
   $('liveBtn').textContent = '相機掃描';
+  $('drop').classList.remove('live');
   if (!keepView) $('dropInner').innerHTML = dropStart;
 }
 $('liveBtn').onclick = () => startLive(false);
